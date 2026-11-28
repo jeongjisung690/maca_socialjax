@@ -1,0 +1,6 @@
+# @package _global_
+# Method alias: mappo_trans (transformer MAPPO baseline; plain GAE advantage)
+MACA:
+  ADVANTAGE_SOURCE: gae
+  MLA_BASELINE_LOSS_COEF: 0.0
+CHECKPOINT_DIR: ./checkpoints/mappo_trans

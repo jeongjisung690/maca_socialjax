@@ -1,0 +1,189 @@
+# C+V signed-protection FCGrad / Clean Up, 7 agents, shared MAPPO actor.
+# Standalone configuration: no Hydra defaults list or other YAML inheritance.
+# Start at env_step=0; warm up two independently initialized critics first.
+# 以下の「候補」は学習コード全体の選択肢。「本提案では」の指定や併用条件も確認すること。
+# none はモード名の文字列、null は未指定/無効化、true/false は真偽値であり、相互に置換しない。
+
+# Training seed and budget. Warmup is included in TOTAL_TIMESTEPS.
+SEED: 30
+# true: GPUがなければ開始時に停止 / false: CPUでの実行も許可（動作確認用）。
+REQUIRE_GPU: true
+TOTAL_TIMESTEPS: 160000000
+NUM_ENVS: 8
+NUM_STEPS: 50
+NUM_MINIBATCHES: 4
+UPDATE_EPOCHS: 2
+
+# Initialization. No checkpoint is required for a new seed.
+# Explicitly set CRITIC_FORK_SOURCE only when intentionally using a shared-
+# critic warmup checkpoint; set RESUME only to continue an existing run.
+# null: checkpointを読み込まず新規初期化 / ファイルパス文字列: 共通warmupから明示的に分岐。
+# 分岐元は共有Critic・warmup終了時・Actor未更新の完全checkpoint。本提案の新規学習ではnull。
+CRITIC_FORK_SOURCE: null
+# null: 新規学習 / ファイルパス文字列: Actor・両Critic・Optimizer・環境・乱数を完全再開。
+# CRITIC_FORK_SOURCEとの同時指定は不可。
+RESUME: null
+CRITIC_WARMUP_UPDATES: 1000  # 1000 rollouts * 8 envs * 50 steps = 400000 env steps
+
+# Actor and independent individual / collective critics.
+# relu: ReLU活性化 / tanh: tanh活性化。ActorとCriticの両方に適用。
+ACTIVATION: relu
+# true: 全エージェントでActorを共有 / false: IDごとにActorとOptimizerを独立化。
+# cumulative/total_reward群分けは共有Actorが前提のため、本提案ではtrueが必須。
+ACTOR_PARAMETER_SHARING: true
+# fcgrad: 調整済みFCGrad方向 / collective: 集団目的のみ / individual: 個人目的のみ
+# weighted: 射影せず(1-BETA)*個人勾配+BETA*集団勾配。本提案の適応混合ではfcgradが必須。
+ACTOR_OBJECTIVE: fcgrad
+# separate: 個人Criticと集団CriticのCNN・Optimizerを分離 / shared: 同じCNNの出力headを共有。
+# separateではCRITIC_INDIVIDUAL_LOSS_WEIGHT=0、minibatch単位のAdvantage正規化が必要。
+CRITIC_MODE: separate
+LR: 0.001
+CRITIC_LR: 0.0005
+INDIVIDUAL_CRITIC_LR: null  # null: CRITIC_LRを使用 / 非負数: 個人Critic専用の学習率。
+INDIVIDUAL_CRITIC_LOSS_WEIGHT: 0.5
+CRITIC_INDIVIDUAL_LOSS_WEIGHT: 0.0  # Unused personal heads of collective network.
+# true: 各Optimizerの更新回数に沿って学習率を線形減衰 / false: 設定学習率を固定。
+ANNEAL_LR: true
+MAX_GRAD_NORM: 0.5
+
+# PPO and GAE. Effective policy clip width is 0.2 / num_agents.
+GAMMA: 0.99
+GAE_LAMBDA: 0.95
+CLIP_EPS: 0.2
+# true: CLIP_EPSをエージェント数で割る / false: CLIP_EPSをそのまま使用。
+SCALE_CLIP_EPS: true
+VF_COEF: 0.5
+ENT_COEF: 0.01
+# none: rollout段階で事前に平均を引かない / per_head: rolloutの各価値head別に平均を引く。
+# 後段のminibatch正規化とは別の指定。下記per_head_minibatchではnoneが必須。
+ADVANTAGE_CENTER: none
+# common_rollout: 全個人・集団GAEを共通のrollout標準偏差で割る。
+# collective_minibatch: 集団GAEのみminibatch内で標準化（ACTOR_OBJECTIVE=collective専用）。
+# per_head_minibatch: 個人GAEをID別、集団GAEを共通にminibatch内で平均0・標準偏差1へ標準化。
+# CRITIC_MODE=separateではcommon_rolloutは不可。本提案ではper_head_minibatchを使用。
+ADVANTAGE_NORMALIZATION: per_head_minibatch
+# true: Criticの予測値変化をクリップした損失を使用 / false: 通常の二乗誤差損失を使用。
+CLIP_VALUE_LOSS: true
+VALUE_CLIP_EPS: null  # null: 実効policy clip幅を使用 / 数値: 価値clip幅を明示（損失clip有効時）。
+
+# Proposed score: h_i = mean(C + V) - (C_i + V_i), before each action.
+# Split each ID's samples into h>0 and h<=0; transform per sample, then average
+# rho inside each group. Aggregate adjusted gradients by sample count.
+# "off": 適応混合を無効化し従来FCGradを使用。
+# control: LPの候補beta・診断のみ計算し、更新方向は従来FCGradを使用。
+# conflict: 個人勾配と集団勾配が衝突する場合だけLPでbetaを決定。
+# nonconflict: 非衝突の場合だけLPでbetaを決定。
+# both: 衝突・非衝突の両方でLPによりbetaを決定（正負のrhoの両方、という意味ではない）。
+# cumulative/total_reward群分けではbothが必須。他モードの検証には群分け等の変更も必要。
+# YAMLパーサによる真偽値化を避けるため、offを指定するときは引用符を付ける。
+FCGRAD_ADAPTIVE_MODE: both
+# none: 各IDのサンプルを不足/余裕に分けない。
+# cumulative: 行動前のCの平均との差でh>0とh<=0の2群に分割。
+# total_reward: 行動前のC+Vの平均との差で同じ2群に分割（本提案）。
+# total_rewardとFCGRAD_RHO_SOURCE=total_rewardは必ず同時に指定。
+FCGRAD_ADAPTIVE_GROUPING: total_reward
+# initial: 固定初期状態集合で推定した個人Vの平均との差からrhoを計算。
+# cumulative: 行動前のCの不足量から計算（cumulative群分けが必要）。
+# total_reward: 行動前のC+Vの符号付き差から計算（total_reward群分けが必要）。
+FCGRAD_RHO_SOURCE: total_reward
+# count: 全ID・全群をサンプル件数に比例して集約。
+# balanced: 不足/その他の非空群全体を50:50、各側の内部は件数比例で集約。
+# balancedはcumulative/total_reward群分け専用だが、負の保護水準ありではcountが必須。
+FCGRAD_CUMULATIVE_AGGREGATION: count
+# individual: 集団目的の一次改善が同値ならbeta=0（個人側端点）を選択。
+# collective: 同値なら個人制約を満たす最大beta（可能な限り集団側）を選択。
+FCGRAD_ADAPTIVE_TIE_BREAK: individual
+# true: h<0で負のrhoを許し、衝突時の個人目的の一次低下を限定的に許容。
+# false: h<=0ではrho=0となり、同じ群内方向の個人目的に非負の下限を課す。
+# trueにはtotal_reward群分け・count集約が必須。共有集約後や最終報酬の下限保証ではない。
+FCGRAD_SIGNED_PROTECTION: true
+FCGRAD_RHO_MAX: 0.5
+FCGRAD_RHO_H: 18.7  # f(h)=tanh(log(3)*h/(2*H)); rho(+H)=0.25, rho(-H)=-0.5.
+FCGRAD_RHO_CALIBRATION: null  # null: 校正出典なし / 文字列: 校正出典の記録のみ。ファイルは読まずHは固定。
+
+# Required base settings for adaptive mixing. Beta is solved by the LP in this
+# mode; BETA is the fallback coefficient for inactive adaptive branches.
+BETA: 0.85
+FCGRAD_MIX: 1.0
+# branch: 従来の価値高低による射影分岐（適応混合を有効にする際もこの指定が必須）。
+# sigmoid: 個人Vの不足に応じ、射影済み個人勾配と生の集団勾配をシグモイド混合。
+# projected_sigmoid_low: 個人Vが平均以上なら射影済み集団勾配、平均未満なら両射影を連続混合。
+# 後二者は別方式であり適応混合と併用不可。FCGRAD_SIGMOID_SCALEの指定も必要。
+FCGRAD_CONFLICT_MODE: branch
+FCGRAD_CONFLICT_LAMBDA_LOW: 1.0
+FCGRAD_CONFLICT_LAMBDA_HIGH: 1.0
+FCGRAD_SIGMOID_SCALE: null  # null: branch用 / 正数: 上記sigmoid系の尺度。本提案のrho用Hとは別。
+FCGRAD_SIGMOID_CENTER: 0.0
+
+# Other optional gradient modifications are disabled.
+# none: 追加の共有方向補正なし。
+# mean: 共有方向の制約を診断するだけで補正しない対照。
+# equal: 平均報酬未満のIDを均等に重み付けし、集団・不足側の目的を保護する共有方向補正。
+# shortfall: 同じ補正で不足量に比例した重みを使用。
+# none以外はcommon_rollout正規化等が必要で、適応混合とは併用不可。本提案ではnone。
+SHARED_ACTOR_AGGREGATION: none
+G1_KAPPA: null  # null: 追加射影なし / 非負数: 集団目的の一次改善に下限を課す。本提案ではnull必須。
+G1_MIN_TEAM_NORM: 0.000001
+COLLECTIVE_AFTER_ENV_STEPS: null  # null: 目的を切り替えない / 整数: 指定境界後に集団目的のみ。本提案ではnull必須。
+ACTOR_KL_LIMIT: null  # null: KL上限なし / 正数: rollout上の平均KLが上限内となるよう実更新を縮小。
+# true: 更新方向・実際のAdam変位などの追加診断を記録 / false: この追加診断を省略。
+# falseでも提案手法固有の群・rho・beta診断がすべて無効になるわけではない。
+UPDATE_DIAGNOSTICS: true
+
+# Fixed evaluation seeds are shared across training seeds for comparison.
+INITIAL_STATE_COUNT: 32
+INITIAL_STATE_SEED: 700030
+EVAL_INTERVAL_STEPS: 5000000
+EVAL_EPISODES: 32
+EVAL_SEED: 800030
+TEST_EPISODES: 64
+TEST_SEED: 900030
+# true: RESUME/fork直後に復元方策を評価 / false: 直後の評価を省略。0からの初回評価は常に実施。
+EVAL_ON_RESUME: true
+
+# Saving. The scratch name distinguishes these runs from the earlier common-
+# warmup fork experiment, including the completed seed30 run xce0rs49.
+CHECKPOINT_INTERVAL_STEPS: 5000000
+SNAPSHOT_INTERVAL_STEPS: 0
+LOG_INTERVAL_UPDATES: 10
+# ディレクトリパス文字列（null不可）。${...}はこのYAML内の設定値の参照で、継承ではない。
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_total_reward_signed_adaptive_scratch_seed${SEED}_rho${FCGRAD_RHO_MAX}_H${FCGRAD_RHO_H}_agg${FCGRAD_CUMULATIVE_AGGREGATION}
+# online: W&Bへオンライン記録 / offline: ローカルにW&B記録（後で同期） / disabled: W&Bを起動しない。
+WANDB_MODE: online
+# 任意の表示名文字列 / null: 実験モードとSEEDから自動命名。
+WANDB_NAME: cleanup_total_reward_signed_adaptive_scratch_seed${SEED}_rho${FCGRAD_RHO_MAX}_H${FCGRAD_RHO_H}_agg${FCGRAD_CUMULATIVE_AGGREGATION}
+# null: 保存先の既存IDを再利用、なければ新規発行 / 文字列: 再開等に使うW&B run IDを明示。
+WANDB_ID: null
+# 任意のW&Bプロジェクト名文字列。実際のログ保存先プロジェクトを指定。
+PROJECT: socialjax_clean_up
+# null: 保存先の既存entityまたはW&Bの既定値 / 文字列: ユーザー名またはチーム名を明示。
+ENTITY: null
+
+# Environment. Personal rewards come from info.original_rewards.
+# この設定ではclean_up（Clean Up環境）。他の登録環境はENV_KWARGS・報酬API等の対応確認が必要。
+ENV_NAME: clean_up
+ENV_KWARGS:
+  # corrected: 観測のチャネル処理・数値表現を修正した版 / legacy: 過去互換の観測処理。
+  observation_version: corrected
+  num_agents: 7
+  num_inner_steps: 1000
+  num_outer_steps: 1
+  # true: 環境の共有報酬を有効化 / false: 非共有。本学習コードではtrueが必須。
+  # 個人目的には共有前のinfo.original_rewardsを使用する。
+  shared_rewards: true
+  # true: CNN用の画像形状の観測 / false: 平坦化観測。このCNN実装ではtrueを使用。
+  cnn: true
+  # true: 環境のstep/reset/観測処理をJIT化 / false: 環境側のJIT化を省略（デバッグ用）。
+  # falseでも学習コード側のJITがすべて無効になるわけではない。
+  jit: true
+
+hydra:
+  job:
+    # false: 起動時の作業ディレクトリを維持 / true: Hydraの実行ディレクトリへ移動。
+    # 本設定の相対パスはSocialJax/からの起動を前提とするためfalseを使用。
+    chdir: false
+  # null: Hydra設定スナップショット用サブディレクトリを作らない / 文字列: 保存サブディレクトリ名。
+  output_subdir: null
+  run:
+    # ディレクトリパス文字列。Hydra自身の実行ログの保存先。
+    dir: ${OUTPUT_DIR}/hydra

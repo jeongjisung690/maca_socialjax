@@ -25,6 +25,7 @@ import os
 import matplotlib.pyplot as plt
 from PIL import Image
 from pathlib import Path
+from periodic_checkpoint import make_periodic_saver
 
 class CNN(nn.Module):
     activation: str = "relu"
@@ -510,11 +511,19 @@ def make_train(config):
                 metric = metric[0]
                 jax.debug.callback(callback, metric)
 
+            if config["PARAMETER_SHARING"]:
+                jax.debug.callback(_periodic_saver, update_step, train_state.params)
+            else:
+                jax.debug.callback(_periodic_saver, update_step, [ts.params for ts in train_state])
             runner_state = (train_state, env_state, last_obs, update_step, rng)
             return runner_state, metric
 
         rng, _rng = jax.random.split(rng)
         runner_state = (train_state, env_state, obsv, 0, _rng)
+        _periodic_saver = make_periodic_saver(
+            config, f'{config["ENV_NAME"]}_seed{config["SEED"]}',
+            per_agent=not config["PARAMETER_SHARING"], subdir="individual",
+        )
         runner_state, metric = jax.lax.scan(
             _update_step, runner_state, None, config["NUM_UPDATES"]
         )
@@ -544,7 +553,7 @@ def single_run(config):
     print("** Saving Results **")
     filename = f'{config["ENV_NAME"]}_seed{config["SEED"]}'
     train_state = jax.tree_util.tree_map(lambda x: x[0], out["runner_state"][0])
-    save_path = f"./checkpoints/individual/{filename}.pkl"
+    save_path = f"./checkpoints/{filename}.pkl"
     if config["PARAMETER_SHARING"]:
         save_path = f"./checkpoints/indvidual/{filename}.pkl"
         save_params(train_state, save_path)

@@ -1,0 +1,6 @@
+# @package _global_
+# Method alias: maca_mlae (full MACA-GAE with MLA baseline self-consistency loss)
+MACA:
+  ADVANTAGE_SOURCE: full_maca_gae
+  MLA_BASELINE_LOSS_COEF: 1.0
+CHECKPOINT_DIR: ./checkpoints/maca_mlae

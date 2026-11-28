@@ -1,7 +1,7 @@
 "LR": 0.001
-"NUM_ENVS": 4
+"NUM_ENVS": 32
 "NUM_STEPS": 100
-"TOTAL_TIMESTEPS": 1e8
+"TOTAL_TIMESTEPS": 1.6e8
 "UPDATE_EPOCHS": 2
 "NUM_MINIBATCHES": 4
 "GAMMA": 0.99
@@ -31,10 +31,12 @@
 
 "REWARD": "MAPPO" # individual; common
 "GIF_NUM_FRAMES": 250
+"CHECKPOINT_DIR": "./checkpoints/exp/mappo/gifts"
+
 
 # WandB Params
 "ENTITY": ""
-"PROJECT": "socialjax"
+"PROJECT": "socialjax_gifts"
 "WANDB_MODE" : "online"
 "WANDB_TAGS":
   - COMMON_REWARD # COMMON_REWARD; INDIVIDUAL_REWARD

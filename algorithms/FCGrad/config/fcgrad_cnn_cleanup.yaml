@@ -1,0 +1,51 @@
+# Shared-actor MAPPO FCGrad baseline, NOT a reproduction of the 4-agent IPPO setup.
+SEED: 30
+REQUIRE_GPU: true
+TOTAL_TIMESTEPS: 1.6e8
+NUM_ENVS: 8
+NUM_STEPS: 50
+NUM_MINIBATCHES: 4
+UPDATE_EPOCHS: 2
+LR: 0.001
+CRITIC_LR: 0.0005
+ANNEAL_LR: true
+GAMMA: 0.99
+GAE_LAMBDA: 0.95
+CLIP_EPS: 0.2
+SCALE_CLIP_EPS: true
+VF_COEF: 0.5
+ENT_COEF: 0.01
+MAX_GRAD_NORM: 0.5
+ACTIVATION: relu
+BETA: 0.7
+# Critic-only initialization, counted in TOTAL_TIMESTEPS. No MAE pretraining.
+CRITIC_WARMUP_UPDATES: 10
+INITIAL_STATE_COUNT: 32
+INITIAL_STATE_SEED: 700030
+EVAL_INTERVAL_STEPS: 5000000
+EVAL_EPISODES: 32
+EVAL_SEED: 800030
+TEST_EPISODES: 64
+TEST_SEED: 900030
+CHECKPOINT_INTERVAL_STEPS: 5000000
+LOG_INTERVAL_UPDATES: 10
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup
+RESUME: null
+WANDB_MODE: online
+PROJECT: socialjax_clean_up
+ENTITY: null
+ENV_NAME: clean_up
+ENV_KWARGS:
+  num_agents: 7
+  num_inner_steps: 1000
+  num_outer_steps: 1
+  shared_rewards: true
+  cnn: true
+  jit: true
+
+hydra:
+  job:
+    chdir: false
+  output_subdir: null
+  run:
+    dir: ${OUTPUT_DIR}/hydra

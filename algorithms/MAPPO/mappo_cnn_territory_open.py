@@ -23,6 +23,7 @@ import os
 import matplotlib.pyplot as plt
 from PIL import Image
 from pathlib import Path
+from periodic_checkpoint import make_periodic_saver
 
 class CNN(nn.Module):
     activation: str = "relu"
@@ -507,6 +508,7 @@ def make_train(config):
             # jax.experimental.io_callback(callback, None, metric)
 
             jax.debug.callback(callback, metric)
+            jax.debug.callback(_periodic_saver, update_steps, train_states[0].params)
             update_steps = update_steps + 1
             runner_state = (train_states, env_state, last_obs, last_done, rng)
             return (runner_state, update_steps), metric
@@ -518,6 +520,9 @@ def make_train(config):
             obsv,
             jnp.zeros((config["NUM_ACTORS"]), dtype=bool),
             _rng,
+        )
+        _periodic_saver = make_periodic_saver(
+            config, f'{config["ENV_NAME"]}_seed{config["SEED"]}_reward_{config["REWARD"]}'
         )
         runner_state, metric = jax.lax.scan(
             _update_step, (runner_state, 0), None, config["NUM_UPDATES"]

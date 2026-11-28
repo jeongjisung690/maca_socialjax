@@ -1,0 +1,137 @@
+# FCGrad / Cleanup: 論文の実験条件に近づけた、ローカルMAPPO版用の設定。
+# 実行対象: algorithms/FCGrad/fcgrad_cnn_cleanup.py
+# 出典: FCGrad.pdf Sec.2.2 (p.2), Sec.4.1 (pp.6-7), Sec.4.3 / Fig.4 (pp.7-8),
+#       Appendix C.2 (p.17), Fig.2(b) (p.6)。
+# https://proceedings.neurips.cc/paper_files/paper/2025/file/4830f08ffb59c0d49aef99f3a6f4f85f-Paper-Conference.pdf
+#
+# 論文に明記された条件、図からの推定、ローカルの選択をコメントで区別する。
+# 先に作成したIPPO Col用ippo_cnn_cleanup_fcgrad_col.yamlと環境・学習予算を揃える。
+# このプログラムの共有Actor・集中Critic・勾配集約方法はMAPPO版のまま。
+# 原論文のIPPO実装と完全に同じ学習アルゴリズムにはならない。
+# 現在のcore.pyはConv16(3x3) -> Dense16、Actor headもDense16。
+# 論文のConv32(5x5,3x3,3x3) -> Dense64という構造にはYAMLだけでは変更できない。
+#
+# SocialJaxディレクトリから1 seedを実行:
+#   python algorithms/FCGrad/fcgrad_cnn_cleanup.py \
+#     --config-name fcgrad_cnn_cleanup_paper SEED=30
+# 論文は4 training seedsの平均。具体的なseed値は未記載なので30-33を仮採用。
+# 各seedのcheckpointとログを分け、別プロセスで順次実行する:
+#   for cleanup_seed in 30 31 32 33; do
+#     python algorithms/FCGrad/fcgrad_cnn_cleanup.py \
+#       --config-name fcgrad_cnn_cleanup_paper SEED="$cleanup_seed"
+#   done
+
+SEED: 30
+REQUIRE_GPU: true
+
+# Fig.4(b)の横軸はStep (x10^8)、終点10付近から10億と推定。
+# Stepの環境step/agent-stepの区別は論文で未確認。
+# ここではローカル実装とCol用YAMLに合わせ、agent数を掛けない環境stepで指定。
+# 1,000,000,000 / (64*1000) = 15,625 updates。評価分のstepは含めない。
+TOTAL_TIMESTEPS: 1000000000
+
+# Appendix C.2に記載されたrollout / PPO設定。
+NUM_ENVS: 8
+NUM_STEPS: 50
+NUM_MINIBATCHES: 4
+UPDATE_EPOCHS: 2
+# このMAPPO版は時刻・環境の組を分割し、全agentを揃えたまま更新する。
+# 1 minibatch = 64*1000/500 = 128組（4体で512 agent observations）。
+LR: 0.001
+# 論文はActor/Critic別の学習率を記載していないため同じ値を採用。
+CRITIC_LR: 0.0005
+ANNEAL_LR: true
+GAMMA: 0.99
+GAE_LAMBDA: 0.95
+CLIP_EPS: 0.2
+# 論文のclip幅0.2をそのまま使う。trueだと4体では実効幅が0.05になる。
+SCALE_CLIP_EPS: false
+# C.2はvalue loss coefficient=0.01とweight=0.5を併記しており曖昧。
+# Col用YAMLと同様にvalue lossの重み0.5を採用。
+VF_COEF: 0.5
+ENT_COEF: 0.01
+MAX_GRAD_NORM: 0.5
+ACTIVATION: relu
+# Sec.4.1: Cleanupの非衝突時のcollective objectiveの重み。
+BETA: 0.7
+
+# Critic-only warmupは論文に記載がないため行わず、最初からActorも更新する。
+# 既存7体用設定の10 rolloutを継承すると、このrollout長では64万stepになる。
+CRITIC_WARMUP_UPDATES: 0
+
+# 以下はローカルMAPPO実装の評価・分岐用設定。論文に具体値の記載はない。
+# FCGradの個人/集団価値比較に使う初期状態は独立seedから32個用意する。
+INITIAL_STATE_COUNT: 32
+INITIAL_STATE_SEED: 700030
+# 評価seedは全training seedsで共通にし、学習seedとは分離する。
+EVAL_INTERVAL_STEPS: 5000000
+EVAL_EPISODES: 32
+EVAL_SEED: 800030
+TEST_EPISODES: 64
+TEST_SEED: 900030
+CHECKPOINT_INTERVAL_STEPS: 5000000
+LOG_INTERVAL_UPDATES: 10
+# 評価・保存はrollout終了時（64000step刻み）に行われるので間隔は厳密な500万ではない。
+# 例: 最初の500万step境界を越えるのは5,056,000step。
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_paper_4agents_seed${SEED}
+RESUME: null
+WANDB_MODE: online
+PROJECT: socialjax_clean_up
+ENTITY: null
+
+ENV_NAME: clean_up
+ENV_KWARGS:
+  num_agents: 4                   # Sec.4.3で明記
+  shared_rewards: true
+  # このFCGrad実装はinfo.original_rewardsから個人報酬を取得し、
+  # collective objectiveをraw.mean(axis=-1)で独自に構成している。
+  # 環境の返却rewardは学習目的には使わず、合計報酬との整合性チェックに使う。
+  # そのためCol用YAMLのmeanをコピーせずsumを指定する。
+  # meanを指定しても目的は変わらないが、既存の診断・environment_team_returnの尺度がずれる。
+  shared_reward_reduction: sum
+  inequity_aversion: false
+  svo: false
+  enable_smooth_rewards: false
+  cnn: true
+  jit: true
+  # rollout長1000は論文記載。episode長1000は手元の標準値を採用したもの。
+  num_inner_steps: 1000
+  num_outer_steps: 1
+  # 以下の生成率・観測範囲は論文に数値がなく、Col用と同じ手元の標準値を使う。
+  obs_size: 11
+  maxAppleGrowthRate: 0.05
+  thresholdDepletion: 0.4
+  thresholdRestoration: 0.0
+  dirtSpawnProbability: 0.5
+  delayStartOfDirtSpawning: 50
+  # 手元の19行x28列の標準map_ASCIIを使う。
+  # Sec.4.3: Agent0/1は汚染側、Agent2/3は果樹園側で固定respawn。
+  # 正確な座標と同じ側のagent IDの対応は本文に数値がなく、Fig.2(b)からの推定。
+  # Col用YAMLと同じ0始まり[row, col]。描画は180度回転する。
+  # 初期方向は論文で不明なので固定せず既存処理を維持する。
+  fixed_spawn_positions:
+    - [5, 12]   # Agent0: 汚染側
+    - [5, 8]    # Agent1: 汚染側
+    - [13, 16]  # Agent2: 果樹園側
+    - [11, 10]  # Agent3: 果樹園側
+
+hydra:
+  job:
+    chdir: false
+  output_subdir: null
+  run:
+    dir: ${OUTPUT_DIR}/hydra
+
+# 結果の比較:
+#   evaluations.jsonl の team_return は全4体の非割引累積外的報酬の「合計」。
+#   論文のMeanに合わせるには team_return / 4 を使う。
+#   individual_returnsはagentごとの外的報酬、min_returnはそれらの最小値。
+#   test_step1000000000.npz の returns は[評価episode数, 4]の配列。
+#   各episodeのMeanはreturns.mean(axis=-1)、GeoMeanはprod_i(R_i)^(1/4)。
+#   training seedごとに評価し、その後4 training seedsで平均する。
+#   論文のepisode数や、episode/seedを平均する厳密な順序は未確認。
+# この実装はterminal stepも含めてinfo.original_rewardsを積算する。
+# 既存IPPOの学習ログはterminal返却rewardを0にするため、最大1step分の違いがある。
+# 既存FCGradのAdvantage正規化・共有Actor勾配の等重み平均・集中CriticのN+1 head・
+# 個人value平均からのFCGrad分岐は実装固有の仕様で、YAMLによる切替項目はない。
+

@@ -1,7 +1,7 @@
 "LR": 0.0005
 "NUM_ENVS": 5
 "NUM_STEPS": 100
-"TOTAL_TIMESTEPS": 3e8
+"TOTAL_TIMESTEPS": 1.6e8
 "UPDATE_EPOCHS": 2
 "NUM_MINIBATCHES": 4
 "GAMMA": 0.99
@@ -31,10 +31,65 @@
 
 "REWARD": "MAPPO" # individual; common
 "GIF_NUM_FRAMES": 250
+"CHECKPOINT_DIR": "./checkpoints/mappo/harvest_open"
+
 
 # WandB Params
 "ENTITY": ""
-"PROJECT": "socialjax"
+"PROJECT": "socialjax_harvest"
 "WANDB_MODE" : "online"
 "WANDB_TAGS":
   - COMMON_REWARD # COMMON_REWARD; INDIVIDUAL_REWARD
+
+
+# "LR": 0.0005
+# "NUM_ENVS": 5
+# "NUM_STEPS": 100
+# "TOTAL_TIMESTEPS": 1.6e8
+# "UPDATE_EPOCHS": 2
+# "NUM_MINIBATCHES": 4
+# "GAMMA": 0.99
+# "GAE_LAMBDA": 0.95
+# "CLIP_EPS": 0.2
+# "ENT_COEF": 0.01
+# "VF_COEF": 0.5
+# "MAX_GRAD_NORM": 0.5
+# "SCALE_CLIP_EPS": True
+
+# "ACTIVATION": "relu"
+# "CRITIC":
+#   "TYPE": "cnn" # "cnn" or "transformer"
+#   "ACTIVATION": "relu"
+#   "N_EMBD": 64
+#   "N_HEAD": 1
+#   "N_BLOCK": 1
+#   "ZS_DIM": 256
+#   "MLP_DIM": 128
+#   "ATT_TEMPERATURE": 1.0
+# "ENV_NAME": "harvest_common_open"
+# "REW_SHAPING_HORIZON": 2.5e6 # for how many timesteps add a shaping reward
+
+# "ENV_KWARGS": 
+#   "num_agents" : 7
+#   "num_inner_steps" : 1000
+#   "shared_rewards" : True  # Attention: switch to False for individual rewards 
+#   "cnn" : True
+#   "jit" : True
+  
+
+# "ANNEAL_LR": True
+# "SEED": 30
+# "NUM_SEEDS": 1
+# "TUNE": False
+
+# "REWARD": "MAPPO" # individual; common
+# "GIF_NUM_FRAMES": 250
+# "CHECKPOINT_DIR": "./checkpoints/mappo/harvest_open"
+
+
+# # WandB Params
+# "ENTITY": ""
+# "PROJECT": "socialjax_harvest"
+# "WANDB_MODE" : "online"
+# "WANDB_TAGS":
+#   - COMMON_REWARD # COMMON_REWARD; INDIVIDUAL_REWARD

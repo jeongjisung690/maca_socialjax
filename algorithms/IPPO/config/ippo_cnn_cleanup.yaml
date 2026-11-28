@@ -1,7 +1,7 @@
 "LR": 0.0005
-"NUM_ENVS": 256
+"NUM_ENVS": 64
 "NUM_STEPS": 1000
-"TOTAL_TIMESTEPS": 3e8
+"TOTAL_TIMESTEPS": 1.6e8
 "UPDATE_EPOCHS": 2
 "NUM_MINIBATCHES": 500
 "GAMMA": 0.99
@@ -17,7 +17,7 @@
 "ENV_KWARGS": 
   "num_agents" : 7
   "num_inner_steps" : 1000
-  "shared_rewards" : False  # Attention: switch to False for individual rewards 
+  "shared_rewards" : True  # Attention: switch to False for individual rewards 
   "cnn" : True
   "jit" : True
   
@@ -25,15 +25,17 @@
 "ANNEAL_LR": True
 "SEED": 30
 "NUM_SEEDS": 1
-"TUNE": True
+"TUNE": False
 
-"REWARD": "individual" # individual; common
+"REWARD": "common" # individual; common
 "GIF_NUM_FRAMES": 250
 "PARAMETER_SHARING": True
+"CHECKPOINT_DIR": "./checkpoints/exp/ippo/clean_up"
+
 
 # WandB Params
 "ENTITY": ""
-"PROJECT": "socialjax"
+"PROJECT": "socialjax_clean_up"
 "WANDB_MODE" : "online"
 "WANDB_TAGS":
   - INDIVIDUAL_REWARD # COMMON_REWARD

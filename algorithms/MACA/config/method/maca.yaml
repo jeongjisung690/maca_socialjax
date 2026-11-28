@@ -1,0 +1,6 @@
+# @package _global_
+# Method alias: maca (lambda-MLA advantage, no MLA baseline self-consistency loss)
+MACA:
+  ADVANTAGE_SOURCE: lambda_mla
+  MLA_BASELINE_LOSS_COEF: 0.0
+CHECKPOINT_DIR: ./checkpoints/maca

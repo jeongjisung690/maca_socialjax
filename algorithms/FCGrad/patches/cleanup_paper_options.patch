@@ -1,0 +1,76 @@
+diff --git a/socialjax/environments/cleanup/clean_up.py b/socialjax/environments/cleanup/clean_up.py
+index f0eade2..42ddf40 100644
+--- a/socialjax/environments/cleanup/clean_up.py
++++ b/socialjax/environments/cleanup/clean_up.py
+@@ -226,7 +226,9 @@ class Clean_up(MultiAgentEnv):
+                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+-            ]
++            ],
++        fixed_spawn_positions=None,
++        shared_reward_reduction="sum",
+     ):
+ 
+         super().__init__(num_agents=num_agents)
+@@ -237,6 +239,9 @@ class Clean_up(MultiAgentEnv):
+         self.dirtSpawnProbability = dirtSpawnProbability
+         self.delayStartOfDirtSpawning = delayStartOfDirtSpawning
+         self.shared_rewards = shared_rewards
++        if shared_reward_reduction not in ("sum", "mean"):
++            raise ValueError("shared_reward_reduction must be 'sum' or 'mean'")
++        self.shared_reward_reduction = shared_reward_reduction
+         self.inequity_aversion = inequity_aversion
+         self.inequity_aversion_target_agents = inequity_aversion_target_agents
+         self.inequity_aversion_alpha = inequity_aversion_alpha
+@@ -256,6 +261,23 @@ class Clean_up(MultiAgentEnv):
+         self.PLAYER_COLOURS = generate_agent_colors(num_agents)
+         self.GRID_SIZE_ROW = len(map_ASCII)
+         self.GRID_SIZE_COL = len(map_ASCII[0])
++        # Coordinates use the ASCII map's zero-based (row, column) convention.
++        # Keep the assignment to agent IDs on both reset and zap respawn.
++        self.fixed_spawn_positions = None
++        if fixed_spawn_positions is not None:
++            positions = onp.asarray(fixed_spawn_positions)
++            if positions.shape != (num_agents, 2):
++                raise ValueError("fixed_spawn_positions must have shape (num_agents, 2)")
++            if not onp.issubdtype(positions.dtype, onp.integer):
++                raise ValueError("fixed_spawn_positions must contain integer coordinates")
++            if len(onp.unique(positions, axis=0)) != num_agents:
++                raise ValueError("fixed_spawn_positions must be distinct")
++            for row, col in positions:
++                if not (0 <= row < self.GRID_SIZE_ROW and 0 <= col < len(map_ASCII[row])):
++                    raise ValueError("fixed_spawn_positions must be inside map_ASCII")
++                if char_to_int.get(map_ASCII[row][col], 0) not in (0, 4, 5):
++                    raise ValueError("fixed_spawn_positions must be on empty or spawn tiles")
++            self.fixed_spawn_positions = jnp.asarray(positions, dtype=jnp.int16)
+         self.OBS_SIZE = obs_size
+         self.PADDING = self.OBS_SIZE - 1
+ 
+@@ -1341,6 +1363,8 @@ class Clean_up(MultiAgentEnv):
+             # jax.debug.print("reborn_players_3d {reborn_players_3d} 🤯", reborn_players_3d=reborn_players_3d)
+ 
+             re_agents_pos = jax.random.permutation(subkey, self.SPAWNS_PLAYERS)[:num_agents]
++            if self.fixed_spawn_positions is not None:
++                re_agents_pos = self.fixed_spawn_positions
+ 
+             player_dir = jax.random.randint(
+                 subkey, shape=(
+@@ -1363,6 +1387,8 @@ class Clean_up(MultiAgentEnv):
+ 
+                 rewards_sum_all_agents = jnp.zeros((self.num_agents, 1))
+                 rewards_sum = jnp.sum(original_rewards)
++                if self.shared_reward_reduction == "mean":
++                    rewards_sum = rewards_sum / self.num_agents
+                 rewards_sum_all_agents += rewards_sum
+                 rewards = rewards_sum_all_agents
+                 info = {
+@@ -1467,6 +1493,8 @@ class Clean_up(MultiAgentEnv):
+             inside_players_pos = jax.random.permutation(subkey, self.SPAWNS_PLAYER_IN)
+             player_positions = jnp.concatenate((inside_players_pos, self.SPAWNS_PLAYERS))
+             agent_pos = jax.random.permutation(subkey, player_positions)[:num_agents]
++            if self.fixed_spawn_positions is not None:
++                agent_pos = self.fixed_spawn_positions
+             wall_pos = self.SPAWNS_WALL
+             apple_pos = self.POTENTIAL_APPLE
+ 

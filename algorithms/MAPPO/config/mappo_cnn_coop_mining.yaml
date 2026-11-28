@@ -1,7 +1,7 @@
 "LR": 0.0005
-"NUM_ENVS": 7
-"NUM_STEPS": 1000
-"TOTAL_TIMESTEPS": 1e9
+"NUM_ENVS": 14 #7
+"NUM_STEPS": 500 #1000
+"TOTAL_TIMESTEPS": 1.6e8
 "UPDATE_EPOCHS": 2
 "NUM_MINIBATCHES": 4
 "GAMMA": 0.99
@@ -40,10 +40,11 @@
 
 "REWARD": "MAPPO" # individual; common
 "GIF_NUM_FRAMES": 250
+"CHECKPOINT_DIR": "./checkpoints/exp/mappo/coop_mining"
 
 # WandB Params
 "ENTITY": ""
-"PROJECT": "socialjax"
+"PROJECT": "socialjax_coop_mining"
 "WANDB_MODE" : "online"
 "WANDB_TAGS":
   - COMMON_REWARD # COMMON_REWARD; INDIVIDUAL_REWARD
