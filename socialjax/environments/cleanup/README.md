@@ -1,5 +1,25 @@
 # Clean Up
 
+`observation_version="corrected"` is the default. Each agent sees its own
+cumulative apple count at its own cell (channels 16 and 17, zero-based), with
+private counts hidden at other agents' cells except for an active frozen
+interaction partner. Self/other channels use the correct indices after the
+empty one-hot channel is removed. The two inventory channels retain their
+existing shape but use `int32`, so counts continue through 127 and 255. The
+observation has shape `(11, 11, 19)` at the default view size and dtype
+`float32`. Counts reset at the start of an episode.
+
+For checkpoints trained before the 2026-11-11 fix, explicitly use
+`observation_version="legacy"` to reproduce the old shifted channels and
+`int8` counters. Old and corrected inputs have equal shapes but different
+semantics; old parameters should not silently be evaluated as though trained
+on corrected observations. The FCGrad resume/transfer checks enforce this
+distinction, and new Cleanup training YAMLs record the corrected version.
+For plain parameter files without embedded configuration, pass
+`--observation-version corrected` to `algorithms/evaluate_models.py` or
+`algorithms/visualize_rollout.py` when evaluating newly trained corrected models.
+Their historical plain-checkpoint fallback is `legacy`.
+
 Clean Up is a multiplayer game where players earn rewards by collecting apples, each worth +1 reward. Apples grow in an orchard and their regrowth depends on the cleanliness of a nearby river. Pollution accumulates in the river at a constant rate and once pollution surpasses a certain threshold, the apple growth rate drops to zero. Players have the option to perform a cleaning action that removes small amounts of pollution from the river. For continuous apple growth, the group must keep river pollution levels consistently low over time. 
 
 ```python

@@ -1124,12 +1124,18 @@ class Gift(MultiAgentEnv):
             state = state.replace(agents_bag=new_bag)
 
             if self.shared_rewards:
+                # Keep the true per-agent reward (un-broadcast) as original_rewards,
+                # matching the convention of the other envs (e.g. clean_up / harvest)
+                # so that sum_i original_rewards == the collective ground-truth return.
+                # The reward actually given to agents stays the broadcast team total.
+                original_rewards = rewards
                 rewards_sum_all_agents = jnp.zeros((self.num_agents, 1))
                 rewards = jnp.sum(rewards)
                 rewards_sum_all_agents += rewards
                 rewards = rewards_sum_all_agents
                 info = {
-                    "original_rewards": rewards.squeeze(),
+                    
+                    "original_rewards": original_rewards.squeeze(),
                     "shaped_rewards": rewards.squeeze(),
                 }
             elif self.inequity_aversion:

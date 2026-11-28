@@ -664,10 +664,13 @@ class CoopMining(MultiAgentEnv):
 
         # Aggregate Rewards
         if self.shared_rewards:
-            total_rewards = jnp.sum(rewards_iron + rewards_gold)  # Scalar
+            original_rewards = rewards_iron + rewards_gold
+            # total_rewards = jnp.sum(rewards_iron + rewards_gold)  # Scalar
+            total_rewards = jnp.sum(original_rewards)  # Scalar
             final_rewards = jnp.full((self.num_agents,), total_rewards)
             info = {
-                "original_rewards": final_rewards.squeeze(),
+                # "original_rewards": final_rewards.squeeze(),
+                "original_rewards": original_rewards.squeeze(),
                 "shaped_rewards": final_rewards.squeeze(),
             }
         elif self.inequity_aversion:

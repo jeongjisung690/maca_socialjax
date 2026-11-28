@@ -226,10 +226,17 @@ class Clean_up(MultiAgentEnv):
                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
                 'BBBBBBBBBBBBBBBBBBBBBBBBBBBB',
-            ]
+            ],
+        fixed_spawn_positions=None,
+        shared_reward_reduction="sum",
+        observation_version="corrected",
     ):
 
         super().__init__(num_agents=num_agents)
+
+        if observation_version not in ("corrected", "legacy"):
+            raise ValueError("observation_version must be 'corrected' or 'legacy'")
+        self.observation_version = observation_version
 
         self.maxAppleGrowthRate = maxAppleGrowthRate
         self.thresholdDepletion = thresholdDepletion
@@ -237,6 +244,9 @@ class Clean_up(MultiAgentEnv):
         self.dirtSpawnProbability = dirtSpawnProbability
         self.delayStartOfDirtSpawning = delayStartOfDirtSpawning
         self.shared_rewards = shared_rewards
+        if shared_reward_reduction not in ("sum", "mean"):
+            raise ValueError("shared_reward_reduction must be 'sum' or 'mean'")
+        self.shared_reward_reduction = shared_reward_reduction
         self.inequity_aversion = inequity_aversion
         self.inequity_aversion_target_agents = inequity_aversion_target_agents
         self.inequity_aversion_alpha = inequity_aversion_alpha
@@ -256,6 +266,23 @@ class Clean_up(MultiAgentEnv):
         self.PLAYER_COLOURS = generate_agent_colors(num_agents)
         self.GRID_SIZE_ROW = len(map_ASCII)
         self.GRID_SIZE_COL = len(map_ASCII[0])
+        # Coordinates use the ASCII map's zero-based (row, column) convention.
+        # Keep the assignment to agent IDs on both reset and zap respawn.
+        self.fixed_spawn_positions = None
+        if fixed_spawn_positions is not None:
+            positions = onp.asarray(fixed_spawn_positions)
+            if positions.shape != (num_agents, 2):
+                raise ValueError("fixed_spawn_positions must have shape (num_agents, 2)")
+            if not onp.issubdtype(positions.dtype, onp.integer):
+                raise ValueError("fixed_spawn_positions must contain integer coordinates")
+            if len(onp.unique(positions, axis=0)) != num_agents:
+                raise ValueError("fixed_spawn_positions must be distinct")
+            for row, col in positions:
+                if not (0 <= row < self.GRID_SIZE_ROW and 0 <= col < len(map_ASCII[row])):
+                    raise ValueError("fixed_spawn_positions must be inside map_ASCII")
+                if char_to_int.get(map_ASCII[row][col], 0) not in (0, 4, 5):
+                    raise ValueError("fixed_spawn_positions must be on empty or spawn tiles")
+            self.fixed_spawn_positions = jnp.asarray(positions, dtype=jnp.int16)
         self.OBS_SIZE = obs_size
         self.PADDING = self.OBS_SIZE - 1
 
@@ -504,6 +531,31 @@ class Clean_up(MultiAgentEnv):
                     x: jnp.ndarray,
                     angle: jnp.ndarray,
                 ) -> jnp.ndarray:
+
+                if self.observation_version == "corrected":
+                    # Empty was dropped by one_hot(grid - 1): grid item k is
+                    # at channel k-1, and agent i starts at len(Items)-1+i.
+                    subject = agent - len(Items)
+                    agent_mask = x[len(Items)-1:] > 0
+                    has_agent = jnp.any(agent_mask)
+                    visible = jnp.argmax(agent_mask)
+                    is_self = has_agent & (visible == subject)
+                    is_other = has_agent & ~is_self
+                    visible_frozen = state.freeze[visible].max() > 0
+                    # Preserve inventory privacy: self, or a frozen partner
+                    # with whom the observing agent is actually interacting.
+                    partner_visible = (state.freeze[subject].max() > 0) & (
+                        state.freeze[subject, visible] > 0)
+                    inventory = jnp.where(
+                        is_self | (is_other & partner_visible),
+                        state.agent_invs[visible],
+                        jnp.zeros(2, dtype=jnp.int32))
+                    picked_up = has_agent & agent_pickups[visible]
+                    extension = jnp.concatenate((
+                        jnp.stack((is_self, is_other)), angle,
+                        jnp.atleast_1d(picked_up), inventory,
+                        jnp.atleast_1d(is_other & visible_frozen)))
+                    return jnp.concatenate((x[:len(Items)-1], extension))
 
                 # get agent's one-hot
                 agent_element = jnp.array([jnp.int8(x[agent])])
@@ -1341,6 +1393,8 @@ class Clean_up(MultiAgentEnv):
             # jax.debug.print("reborn_players_3d {reborn_players_3d} 🤯", reborn_players_3d=reborn_players_3d)
 
             re_agents_pos = jax.random.permutation(subkey, self.SPAWNS_PLAYERS)[:num_agents]
+            if self.fixed_spawn_positions is not None:
+                re_agents_pos = self.fixed_spawn_positions
 
             player_dir = jax.random.randint(
                 subkey, shape=(
@@ -1363,6 +1417,8 @@ class Clean_up(MultiAgentEnv):
 
                 rewards_sum_all_agents = jnp.zeros((self.num_agents, 1))
                 rewards_sum = jnp.sum(original_rewards)
+                if self.shared_reward_reduction == "mean":
+                    rewards_sum = rewards_sum / self.num_agents
                 rewards_sum_all_agents += rewards_sum
                 rewards = rewards_sum_all_agents
                 info = {
@@ -1467,6 +1523,8 @@ class Clean_up(MultiAgentEnv):
             inside_players_pos = jax.random.permutation(subkey, self.SPAWNS_PLAYER_IN)
             player_positions = jnp.concatenate((inside_players_pos, self.SPAWNS_PLAYERS))
             agent_pos = jax.random.permutation(subkey, player_positions)[:num_agents]
+            if self.fixed_spawn_positions is not None:
+                agent_pos = self.fixed_spawn_positions
             wall_pos = self.SPAWNS_WALL
             apple_pos = self.POTENTIAL_APPLE
 
@@ -1527,7 +1585,8 @@ class Clean_up(MultiAgentEnv):
 
             return State(
                 agent_locs=agent_locs,
-                agent_invs=jnp.array([(0,0)]*num_agents, dtype=jnp.int8),
+                agent_invs=jnp.zeros((num_agents, 2), dtype=(
+                    jnp.int32 if self.observation_version == "corrected" else jnp.int8)),
                 inner_t=0,
                 outer_t=0,
                 grid=grid,
@@ -1586,7 +1645,8 @@ class Clean_up(MultiAgentEnv):
         )
 
         return spaces.Box(
-                low=0, high=1E9, shape=_shape_obs, dtype=jnp.uint8
+                low=0, high=1E9, shape=_shape_obs,
+                dtype=jnp.float32 if self.observation_version == "corrected" else jnp.uint8
             ), _shape_obs
     
     def state_space(self) -> spaces.Dict:
