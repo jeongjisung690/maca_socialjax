@@ -1,0 +1,14 @@
+# Match cleanup_g1_kNone_seed30_p3 (c22a3e18), changing only the actor objective after 5M.
+defaults:
+  - fcgrad_cnn_cleanup
+  - _self_
+
+CRITIC_WARMUP_UPDATES: 1000
+ACTOR_OBJECTIVE: fcgrad
+FCGRAD_MIX: 1.0
+G1_KAPPA: null
+COLLECTIVE_AFTER_ENV_STEPS: 5000000
+ENT_COEF: 0.01
+UPDATE_DIAGNOSTICS: true
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_fcgrad_team_after5m_seed${SEED}
+WANDB_NAME: cleanup_fcgrad_team_after5m_seed${SEED}

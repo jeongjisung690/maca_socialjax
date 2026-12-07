@@ -1,0 +1,11 @@
+# Same critic/normalization basis as separate_collective; change only actor objective.
+defaults:
+  - fcgrad_cnn_cleanup_separate_collective
+  - _self_
+
+BETA: 0.7
+FCGRAD_MIX: 1  # (1-lambda)*mean collective gradient + lambda*aggregated FCGrad
+G1_KAPPA: null #0.0163:  
+ACTOR_OBJECTIVE: fcgrad
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_separate_fcgrad_seed${SEED}_2
+WANDB_NAME: cleanup_separate_fcgrad_seed${SEED}

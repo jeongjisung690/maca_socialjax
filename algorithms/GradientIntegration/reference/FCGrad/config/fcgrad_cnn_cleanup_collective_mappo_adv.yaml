@@ -1,0 +1,9 @@
+# Condition B: change only actor collective-advantage normalization from condition A.
+defaults:
+  - fcgrad_cnn_cleanup_collective
+  - _self_
+
+ADVANTAGE_CENTER: none
+ADVANTAGE_NORMALIZATION: collective_minibatch
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_collective_mappo_adv_seed${SEED}
+WANDB_NAME: cleanup_collective_mappo_adv_seed${SEED}

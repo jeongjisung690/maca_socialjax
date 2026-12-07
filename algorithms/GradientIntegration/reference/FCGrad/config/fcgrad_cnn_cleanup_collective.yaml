@@ -1,0 +1,9 @@
+# Same training basis as the 5M-switch run; collective objective from the first actor update.
+defaults:
+  - fcgrad_cnn_cleanup_team_after5m
+  - _self_
+
+ACTOR_OBJECTIVE: collective
+COLLECTIVE_AFTER_ENV_STEPS: null
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_collective_from_start_seed${SEED}
+WANDB_NAME: cleanup_collective_from_start_seed${SEED}

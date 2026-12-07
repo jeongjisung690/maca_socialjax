@@ -1,0 +1,10 @@
+# Condition D: condition B normalization, removing only the individual critic loss.
+# Matched B/D comparison resumes from B's common 0.4M warmup state via start.pkl.
+# A fresh start without RESUME would also remove the individual loss during warmup.
+defaults:
+  - fcgrad_cnn_cleanup_collective_mappo_adv
+  - _self_
+
+CRITIC_INDIVIDUAL_LOSS_WEIGHT: 0.0
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_collective_mappo_adv_team_critic_seed${SEED}
+WANDB_NAME: cleanup_collective_mappo_adv_team_critic_seed${SEED}

@@ -1,0 +1,4 @@
+# Backward-compatible alias; edit the scenario config instead.
+defaults:
+  - clean_up/mae_adaptive_revision
+  - _self_

@@ -1,0 +1,89 @@
+# Shared-actor MAPPO FCGrad baseline, NOT a reproduction of the 4-agent IPPO setup.
+SEED: 30
+REQUIRE_GPU: true
+TOTAL_TIMESTEPS: 1.6e8
+NUM_ENVS: 8
+NUM_STEPS: 50
+NUM_MINIBATCHES: 4
+UPDATE_EPOCHS: 2
+LR: 0.001
+CRITIC_LR: 0.0005
+CRITIC_MODE: shared  # shared / separate (independent individual CNN, optimizer and clipping)
+INDIVIDUAL_CRITIC_LR: null  # null: use CRITIC_LR; separate optimizer and schedule state
+INDIVIDUAL_CRITIC_LOSS_WEIGHT: 0.5  # Separate personal loss inside 0.5*VF_COEF
+CRITIC_FORK_SOURCE: null  # Explicit shared -> separate fork at common warmup end
+ANNEAL_LR: true
+GAMMA: 0.99
+GAE_LAMBDA: 0.95
+CLIP_EPS: 0.2
+SCALE_CLIP_EPS: true
+VF_COEF: 0.5
+CRITIC_INDIVIDUAL_LOSS_WEIGHT: 0.5  # Inside 0.5*VF_COEF; collective weight stays 0.5
+ENT_COEF: 0.01
+MAX_GRAD_NORM: 0.5
+ACTIVATION: relu
+ACTOR_PARAMETER_SHARING: true  # false: N actors, independent gradient clipping and Adam states
+BETA: 0.7
+# Optional ablations. These defaults preserve the original update.
+ACTOR_OBJECTIVE: fcgrad  # fcgrad / collective / weighted / individual
+COLLECTIVE_AFTER_ENV_STEPS: null  # Optional FCGrad -> collective switch at completed env steps
+FCGRAD_MIX: 1.0  # (1-lambda)*mean collective gradient + lambda*aggregated FCGrad
+FCGRAD_CONFLICT_LAMBDA_LOW: 1.0  # Conflict only, V_ind[i] <= mean(V_ind): lambda*p + (1-lambda)*g_col[i]
+FCGRAD_CONFLICT_LAMBDA_HIGH: 1.0  # Conflict only, V_ind[i] > mean(V_ind); 1 keeps the original projection
+FCGRAD_CONFLICT_MODE: branch  # branch / sigmoid (raw collective) / projected_sigmoid_low (p_col at h<=0; ramp at h>0)
+FCGRAD_SIGMOID_SCALE: null  # sigmoid requires an explicit positive scale s, in raw value-gap units
+FCGRAD_SIGMOID_CENTER: 0.0  # h0: w=sigmoid((mean(V_ind)-V_ind-h0)/s)
+FCGRAD_ADAPTIVE_MODE: "off"  # off / control (diagnostics only) / conflict / nonconflict / both
+FCGRAD_ADAPTIVE_GROUPING: none  # none / cumulative (strict deficit versus zero deficit)
+FCGRAD_CUMULATIVE_AGGREGATION: count  # count / balanced (global deficit:other = 50:50; counts within each)
+FCGRAD_RHO_SOURCE: initial  # initial / cumulative; cumulative requires cumulative grouping
+FCGRAD_ADAPTIVE_TIE_BREAK: collective  # collective (legacy) / individual (beta=0 on equal team slope)
+FCGRAD_RHO_MAX: 1.0
+FCGRAD_RHO_H: null  # Frozen positive-gap reference H; derived sigmoid scale s=H/ln(3)
+FCGRAD_RHO_CALIBRATION: null  # Provenance only; H is explicitly fixed above, never recalibrated during training
+FCGRAD_SIGNED_PROTECTION: false  # Opt-in C+V mode: negative rho permits bounded personal loss on conflict
+SHARED_ACTOR_AGGREGATION: none  # none (legacy) / mean (diagnostic control) / equal / shortfall
+G1_KAPPA: null  # null: original FCGrad; >=0: require g_T dot d >= kappa*||g_T||^2
+G1_MIN_TEAM_NORM: 1.0e-6  # Skip half-space projection below this L2 norm
+ACTOR_KL_LIMIT: null  # Optional mean KL cap on the final update over the full rollout
+ADVANTAGE_CENTER: none  # none / per_head (subtract T,E mean for each value head)
+ADVANTAGE_NORMALIZATION: common_rollout  # common_rollout / collective_minibatch / per_head_minibatch
+UPDATE_DIAGNOSTICS: false
+CLIP_VALUE_LOSS: true
+VALUE_CLIP_EPS: null  # null retains the effective PPO clip width
+# Critic-only initialization, counted in TOTAL_TIMESTEPS. No MAE pretraining.
+CRITIC_WARMUP_UPDATES: 1000
+INITIAL_STATE_COUNT: 32
+INITIAL_STATE_SEED: 700030
+EVAL_INTERVAL_STEPS: 5000000
+EVAL_EPISODES: 32
+EVAL_SEED: 800030
+TEST_EPISODES: 64
+TEST_SEED: 900030
+CHECKPOINT_INTERVAL_STEPS: 5000000
+SNAPSHOT_INTERVAL_STEPS: 0  # Optional immutable snapshots in addition to latest.pkl
+LOG_INTERVAL_UPDATES: 10
+EVAL_ON_RESUME: true
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup
+RESUME: null
+WANDB_MODE: online
+WANDB_NAME: null
+WANDB_ID: null
+PROJECT: socialjax_clean_up
+ENTITY: null
+ENV_NAME: clean_up
+ENV_KWARGS:
+  observation_version: corrected #legacy / corrected
+  num_agents: 7
+  num_inner_steps: 1000
+  num_outer_steps: 1
+  shared_rewards: true
+  cnn: true
+  jit: true
+
+hydra:
+  job:
+    chdir: false
+  output_subdir: null
+  run:
+    dir: ${OUTPUT_DIR}/hydra

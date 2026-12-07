@@ -1,0 +1,11 @@
+# Collective-only control: condition D team path plus an independent personal critic.
+defaults:
+  - fcgrad_cnn_cleanup_collective_mappo_adv_team_critic
+  - _self_
+
+CRITIC_MODE: separate
+INDIVIDUAL_CRITIC_LR: null
+INDIVIDUAL_CRITIC_LOSS_WEIGHT: 0.5
+ADVANTAGE_NORMALIZATION: per_head_minibatch
+OUTPUT_DIR: ./algorithms/FCGrad/runs/cleanup_separate_collective_seed${SEED}
+WANDB_NAME: cleanup_separate_collective_seed${SEED}
