@@ -1,4 +1,0 @@
-# Backward-compatible alias; edit the scenario config instead.
-defaults:
-  - clean_up/mappo_fcgrad
-  - _self_
